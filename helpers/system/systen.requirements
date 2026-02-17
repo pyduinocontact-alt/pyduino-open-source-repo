@@ -1,0 +1,11 @@
+# System.py Requirements
+# Core dependencies for full functionality
+
+# Required for advanced system information (highly recommended)
+psutil>=5.9.0
+
+# Optional but recommended for better CPU detection
+py-cpuinfo>=9.0.0
+
+# Windows only - for advanced hardware detection
+wmi>=1.5.1; sys_platform == 'win32'

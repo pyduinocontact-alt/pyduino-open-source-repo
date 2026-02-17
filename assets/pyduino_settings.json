@@ -1,0 +1,53 @@
+{
+    "board_fqbn": "arduino:avr:uno",
+    "port": "",
+    "serial_baud": 9600,
+    "last_core_query": "esp32",
+    "last_board_query": "",
+    "last_lib_query": "",
+    "autosave": false,
+    "auto_close": true,
+    "auto_indent": true,
+    "tab_size": 4,
+    "use_tabs": true,
+    "recent_workspaces": [
+        "C:/Users/bismi/Downloads/pyduino example"
+    ],
+    "last_session": {
+        "workspace_root": "C:/Users/bismi/Downloads/pyduino example",
+        "last_file": "C:/Users/bismi/Downloads/pyduino example\\example.ino"
+    },
+    "build_flags": "",
+    "custom_extensions": [
+        ".ino",
+        ".pyd",
+        ".py",
+        ".h",
+        ".cpp",
+        ".txt"
+    ],
+    "hover_ui": "popup",
+    "ai_mode": "offline",
+    "local_model_path": "C:/Users/bismi/Downloads/llama.cpp-master/llama.cpp-master/build/bin/Release\\models\\tinyllama-1.1b-chat-v1.0.Q8_0.gguf",
+    "local_model_name": "tinyllama-1.1b-chat-v1.0.Q8_0.gguf",
+    "llama_server_port": 8080,
+    "llama_cpp_path": "C:/Users/bismi/Downloads/llama.cpp-master/build/bin/Release",
+    "llama_model_override_path": "",
+    "llama_mmproj_path": "",
+    "llama_threads": 12,
+    "llama_ctx_size": 4096,
+    "llama_n_predict": 512,
+    "llama_n_gpu_layers": 29,
+    "system_ram_gb": 5.8,
+    "ai_enabled": true,
+    "llama_server_process": null,
+    "image_understand_use_python": "",
+    "image_understand_model": "",
+    "image_understand_caption_model": "",
+    "image_understand_context_generate": false,
+    "image_understand_prompt": "",
+    "image_understand_system_prompt": "",
+    "image_understand_max_tokens": 0,
+    "image_understand_default_ocr": true,
+    "image_understand_ocr_lang": "eng"
+}

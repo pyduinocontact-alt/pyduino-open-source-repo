@@ -1,0 +1,5 @@
+{
+    "Arduino Blink": "void setup() {\\n\\tpinMode(LED_BUILTIN, OUTPUT);\\n}\\n\\nvoid loop() {\\n\\tdigitalWrite(LED_BUILTIN, HIGH);\\n\\tdelay(1000);\\n\\tdigitalWrite(LED_BUILTIN, LOW);\\n\\tdelay(1000);\\n}",
+    "Arduino Serial Print": "void setup() {\\n\\tSerial.begin(9600);\\n}\\n\\nvoid loop() {\\n\\tSerial.println(\\\"Hello\\\");\\n\\tdelay(1000);\\n}",
+    "Python Serial Read": "import serial\\nser = serial.Serial('COM3', 9600, timeout=1)\\nwhile True:\\n\\tprint(ser.readline())"
+}

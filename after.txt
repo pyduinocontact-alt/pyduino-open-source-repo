@@ -1,0 +1,83 @@
+PYDUINO IDE 3.4.0
+=================
+
+Installation completed.
+
+Version: 3.4.0
+Publisher: PyDuino IDE Team
+Support: pyduino.contact@gmail.com
+Website: pyduino-official.blogspot.com
+
+Critical startup note
+---------------------
+Some antivirus tools may quarantine:
+- `arduino-cli.exe`
+- `python-3.14.2.exe`
+
+These are required dependencies. If quarantined, restore them and add the PyDuino folder to exclusions.
+
+What changed in 3.4.0
+---------------------
+1) Local AI is now the active backend path
+- AI runs through local `llama-server` (`http://localhost:<port>`).
+- `AI Settings` now focuses on offline/local model setup.
+- Online mode is shown but disabled in the UI.
+
+2) AI tool-command system inside assistant chat
+- Added tool commands: `/web`, `/scrape`, `/rag`, `/rag.webrag`, `/default`, `/calc`, `/time`, `/find`, `/read`, `/helpcmd`.
+- Explicit approval dialog for AI-requested tool execution.
+- Sender vs unsender behavior is implemented in chat flow.
+
+3) Mention-based context attachment for AI
+- Type `@filename` in assistant input to attach workspace file content automatically.
+- Multiple files can be attached per prompt with safety limits.
+
+4) Expanded local AI model controls
+- Auto-detect `llama.cpp` path.
+- Model scanning from `models/` plus optional `8GB/16GB` recommendation folders.
+- Manual GGUF override path, optional mmproj path.
+- Runtime controls: threads, context size, n_predict, n_gpu_layers.
+
+5) Startup dependency decision flow
+- On launch, app checks required resources (`libs`, `library.json`, `assets/funcs.pifunc`).
+- User can choose:
+  - download dependencies,
+  - skip download (when already present),
+  - create dummy placeholders for missing dependencies.
+
+6) Workspace and tooling improvements
+- Open folder shortcut (`Ctrl+K`) with project tree actions.
+- Search workspace (`Ctrl+Shift+F`) and quick file picker (`Ctrl+P`).
+- Build profiles persisted in `sketch.json`.
+- Board and Library managers with search/install/update actions.
+- Serial monitor, serial plotter, and GUI serial monitor entry.
+
+7) Editor and settings updates
+- Autosave timer and unsaved-file close prompt.
+- Editor settings: auto-close, auto-indent, tabs/spaces, tab size, hover mode.
+- Snippets library stored in `assets/snippets.json`.
+
+Quick start
+-----------
+1. Run one-time setup:
+   `Tools > Setup Arduino CLI And Install Dependencies of Pyduino IDE`
+2. Configure AI:
+   `Tools > AI Settings` and select a local `.gguf` model.
+3. Connect board and upload:
+   `Ctrl+U`
+
+Top shortcuts
+-------------
+- `Ctrl+B`: Toggle blocks panel
+- `Ctrl+U`: Compile and upload
+- `Ctrl+Shift+S`: Serial monitor
+- `Ctrl+Shift+G`: GUI serial monitor
+- `Ctrl+Shift+A`: Arduino AI assistant
+- `Ctrl+Shift+H`: Header AI assistant
+- `Ctrl+Shift+P`: Python AI assistant
+- `Ctrl+Shift+L`: Setup Arduino CLI
+- `Ctrl+K`: Open folder workspace
+- `Ctrl+Alt+F`: Format document
+- `Ctrl+R`: Outline / symbols
+
+Thank you for using PyDuino IDE 3.4.0.
