@@ -86,7 +86,11 @@ DEFAULT_SETTINGS = {
     "image_understand_system_prompt": "",
     "image_understand_max_tokens": 0,
     "image_understand_default_ocr": True,
-    "image_understand_ocr_lang": "eng"
+    "image_understand_ocr_lang": "eng",
+    # Auth
+    "auth_completed": False,
+    "auth_email": "",
+    "auth_consent": False
 }
 
 AUTOSAVE_INTERVAL_MS = 30000
@@ -1953,11 +1957,14 @@ class ImageUnderstandWorker(QThread):
         self.cmd = cmd
 
     def run(self):
-        cmd = list(self.cmd)
+        cmd = self.cmd
         try:
             base_dir = os.path.dirname(os.path.abspath(__file__))
             helper = os.path.join(base_dir, "helpers", "powershell", "powershell.py")
-            cmd_str = subprocess.list2cmdline(cmd)
+            if isinstance(cmd, (list, tuple)):
+                cmd_str = subprocess.list2cmdline(cmd)
+            else:
+                cmd_str = str(cmd)
             runner = [sys.executable, helper, "--run-gui", cmd_str]
             proc = subprocess.run(runner, capture_output=True, text=True)
         except Exception as e:
@@ -4153,14 +4160,20 @@ class AssistantWindow(QDialog):
             QMessageBox.information(self, "Image Understand", "Image processing is already running.")
             return
         cmd = self._build_image_understand_cmd(file_path, use_ocr=use_ocr, ocr_lang=ocr_lang)
-        self._last_image_cmd = cmd
-        self._append_tool_output_box("Image-Understand Command", self._format_cmd_for_display(cmd))
+        edited = self._prompt_edit_command(cmd)
+        if edited is None:
+            return
+        self._last_image_cmd = edited
+        self._append_tool_output_box(
+            "Image-Understand Command",
+            self._format_cmd_for_display(cmd) if isinstance(edited, (list, tuple)) else str(edited)
+        )
         self.chat.append(
             "<div style='margin:8px 0;padding:8px 10px;border:1px solid #FCD34D;"
             "background:#FFFBEB;border-radius:10px;color:#92400E;'>"
             "🖼 Running image-understand...</div>"
         )
-        self._image_worker = ImageUnderstandWorker(cmd)
+        self._image_worker = ImageUnderstandWorker(edited)
         self._image_worker.finished.connect(
             lambda output: self._handle_image_understand_output(file_path, output)
         )
@@ -4206,6 +4219,22 @@ class AssistantWindow(QDialog):
             return " ".join(shlex.quote(str(c)) for c in cmd)
         except Exception:
             return " ".join(str(c) for c in cmd)
+
+    def _prompt_edit_command(self, cmd_list):
+        cmd_str = self._format_cmd_for_display(cmd_list)
+        text, ok = QInputDialog.getMultiLineText(
+            self,
+            "Edit image-understand command",
+            "Review and edit the command before running:",
+            cmd_str
+        )
+        if not ok:
+            return None
+        edited = (text or "").strip()
+        if not edited:
+            QMessageBox.information(self, "Empty Command", "Command is empty. Cancelled.")
+            return None
+        return edited
 
     def _send_custom_message(self, text):
         prev = self.input.text()
@@ -6798,6 +6827,246 @@ class Error(QDialog):
     def ai_failed(self, err):
         self.label.setText("AI failed:\n" + err)
         self.ai_btn.setEnabled(True)
+
+
+def _auth_marker_path():
+    base = os.path.join(os.path.expanduser("~"), ".pyduino")
+    os.makedirs(base, exist_ok=True)
+    return os.path.join(base, "auth.ok")
+
+
+def _read_auth_marker():
+    path = _auth_marker_path()
+    try:
+        with open(path, "r", encoding="utf-8") as f:
+            return (f.read() or "").strip()
+    except Exception:
+        return ""
+
+
+def _write_auth_marker(email):
+    path = _auth_marker_path()
+    try:
+        with open(path, "w", encoding="utf-8") as f:
+            f.write(email or "")
+        return True
+    except Exception:
+        return False
+
+
+def _auth_exe_path():
+    base_dir = os.path.dirname(os.path.abspath(__file__))
+    return os.path.join(base_dir, "helpers", "auth", "auth.exe")
+
+
+def _sender_exe_path():
+    base_dir = os.path.dirname(os.path.abspath(__file__))
+    return os.path.join(base_dir, "helpers", "sender", "sender.exe")
+
+
+class AuthDialog(QDialog):
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.setWindowTitle("PyDuino Authentication")
+        self.setModal(True)
+        self.setMinimumSize(520, 380)
+        self.resize(640, 420)
+        self.setStyleSheet("""
+            QDialog { background: #0F172A; }
+            QLabel { color: #E2E8F0; font-size: 12px; }
+            QLineEdit {
+                background: #0B1220; color: #E2E8F0;
+                border: 1px solid #334155; border-radius: 6px;
+                padding: 8px;
+            }
+            QPushButton {
+                background: #2563EB; color: white; border: none;
+                border-radius: 6px; padding: 8px 14px; font-weight: 600;
+            }
+            QPushButton:hover { background: #1D4ED8; }
+            QPushButton:disabled { background: #334155; color: #94A3B8; }
+            QTextEdit {
+                background: #0B1220; color: #E2E8F0;
+                border: 1px solid #334155; border-radius: 6px;
+                font-family: Consolas, monospace; font-size: 11px;
+            }
+            QCheckBox { color: #CBD5E1; font-size: 11px; }
+        """)
+
+        layout = QVBoxLayout(self)
+        title = QLabel("🔐 First-Time Authentication")
+        title.setStyleSheet("font-size:16px;font-weight:700;color:#38BDF8;")
+        layout.addWidget(title)
+        info = QLabel(
+            "Choose Login if you already have a code, or Register to receive one."
+        )
+        info.setWordWrap(True)
+        layout.addWidget(info)
+
+        mode_row = QHBoxLayout()
+        self.login_radio = QRadioButton("Login (I already have a code)")
+        self.register_radio = QRadioButton("Register (Send me a code)")
+        self.login_radio.setChecked(True)
+        mode_row.addWidget(self.login_radio)
+        mode_row.addWidget(self.register_radio)
+        layout.addLayout(mode_row)
+
+        form = QFormLayout()
+        self.email_input = QLineEdit()
+        self.email_input.setPlaceholderText("you@example.com")
+        form.addRow("Email:", self.email_input)
+        self.code_input = QLineEdit()
+        self.code_input.setPlaceholderText("PYDUINO-XXXX")
+        form.addRow("Code:", self.code_input)
+        layout.addLayout(form)
+
+        self.consent_check = QCheckBox("I consent to share my email with the developer after auth.")
+        layout.addWidget(self.consent_check)
+
+        btn_row = QHBoxLayout()
+        self.send_btn = QPushButton("Send Code")
+        self.verify_btn = QPushButton("Login (Verify)")
+        self.cancel_btn = QPushButton("Cancel")
+        self.cancel_btn.setStyleSheet("background:#334155;")
+        btn_row.addWidget(self.send_btn)
+        btn_row.addWidget(self.verify_btn)
+        btn_row.addWidget(self.cancel_btn)
+        layout.addLayout(btn_row)
+
+        self.log = QTextEdit()
+        self.log.setReadOnly(True)
+        layout.addWidget(self.log, stretch=1)
+
+        self.send_btn.clicked.connect(self._send_code)
+        self.verify_btn.clicked.connect(self._verify_code)
+        self.cancel_btn.clicked.connect(self.reject)
+        self.login_radio.toggled.connect(self._sync_mode)
+        self.register_radio.toggled.connect(self._sync_mode)
+        self._sync_mode()
+        self._auth_worker = None
+
+    def _append_log(self, text):
+        safe = (text or "").encode("ascii", "replace").decode("ascii")
+        self.log.append(safe)
+        self.log.moveCursor(self.log.textCursor().End)
+
+    def _set_busy(self, busy: bool):
+        self.send_btn.setEnabled(not busy and self.register_radio.isChecked())
+        self.verify_btn.setEnabled(not busy and self.login_radio.isChecked())
+        self.cancel_btn.setEnabled(not busy)
+        self.email_input.setEnabled(not busy)
+        self.code_input.setEnabled(not busy and self.login_radio.isChecked())
+        self.login_radio.setEnabled(not busy)
+        self.register_radio.setEnabled(not busy)
+
+    def _start_auth_worker(self, args, on_success):
+        if self._auth_worker and self._auth_worker.isRunning():
+            return
+        self._set_busy(True)
+        self._auth_worker = _AuthWorker(args)
+        self._auth_worker.finished.connect(lambda ok, msg: self._on_auth_done(ok, msg, on_success))
+        self._auth_worker.start()
+
+    def _on_auth_done(self, ok, msg, on_success):
+        self._append_log(msg)
+        self._set_busy(False)
+        if not ok:
+            QMessageBox.critical(self, "Auth Failed", msg)
+            return
+        on_success()
+
+    def _sync_mode(self):
+        is_login = self.login_radio.isChecked()
+        self.verify_btn.setEnabled(is_login)
+        self.send_btn.setEnabled(not is_login)
+        self.code_input.setEnabled(is_login)
+
+    def _run_auth(self, args):
+        exe = _auth_exe_path()
+        if not os.path.exists(exe):
+            return False, f"auth.exe not found at: {exe}"
+        try:
+            env = os.environ.copy()
+            env.setdefault("PYTHONUTF8", "1")
+            env.setdefault("PYTHONIOENCODING", "utf-8")
+            proc = subprocess.run(
+                [exe] + args,
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+                env=env,
+            )
+        except Exception as e:
+            return False, str(e)
+        out = (proc.stdout or "").strip()
+        err = (proc.stderr or "").strip()
+        msg = out or err or f"Exit code {proc.returncode}"
+        return proc.returncode == 0, msg
+
+    def _send_code(self):
+        email = (self.email_input.text() or "").strip()
+        if not email:
+            QMessageBox.warning(self, "Missing Email", "Please enter your email.")
+            return
+        self._append_log(f"> Sending code to {email} ...")
+        self._start_auth_worker([email], on_success=lambda: None)
+
+    def _verify_code(self):
+        email = (self.email_input.text() or "").strip()
+        code = (self.code_input.text() or "").strip()
+        if not email or not code:
+            QMessageBox.warning(self, "Missing Data", "Please enter email and code.")
+            return
+        self._append_log(f"> Verifying code for {email} ...")
+        def on_success():
+            set_setting("auth_completed", True)
+            set_setting("auth_email", email)
+            set_setting("auth_consent", self.consent_check.isChecked())
+            _write_auth_marker(email)
+            if self.consent_check.isChecked():
+                sender = _sender_exe_path()
+                if os.path.exists(sender):
+                    try:
+                        subprocess.Popen([sender, email], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                    except Exception:
+                        pass
+            QMessageBox.information(self, "Authenticated", "Authentication successful.")
+            self.accept()
+        self._start_auth_worker(["--check", email, code], on_success=on_success)
+
+
+class _AuthWorker(QThread):
+    finished = pyqtSignal(bool, str)
+
+    def __init__(self, args):
+        super().__init__()
+        self.args = args
+
+    def run(self):
+        exe = _auth_exe_path()
+        if not os.path.exists(exe):
+            self.finished.emit(False, f"auth.exe not found at: {exe}")
+            return
+        try:
+            env = os.environ.copy()
+            env["PYTHONUTF8"] = "1"
+            env["PYTHONIOENCODING"] = "utf-8"
+            proc = subprocess.run(
+                [exe] + self.args,
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+                env=env
+            )
+        except Exception as e:
+            self.finished.emit(False, str(e))
+            return
+        out = (proc.stdout or "").strip()
+        err = (proc.stderr or "").strip()
+        msg = out or err or f"Exit code {proc.returncode}"
+        self.finished.emit(proc.returncode == 0, msg)
 
     
 
@@ -9511,8 +9780,7 @@ class IjraaGUI(QMainWindow):
                 """)
                 patch_btn.clicked.connect(lambda checked, pid=patch_id: self.apply_error_patch(pid))
                 parent_layout.addWidget(patch_btn)
-        
-        from libs import notify
+
         notify.send(message="AI has answered your question come and see!!")
 
     def ai_failed_in_window(self, err):
@@ -14244,6 +14512,14 @@ def main():
     palette.setColor(QPalette.Highlight, QColor(102, 126, 234))
     palette.setColor(QPalette.HighlightedText, QColor(255, 255, 255))
     app.setPalette(palette)
+
+    def ensure_auth():
+        # Re-verify every launch
+        return _run_auth_dialog()
+
+    def _run_auth_dialog():
+        dlg = AuthDialog()
+        return dlg.exec_() == QDialog.Accepted
     
     # Create references to hold windows
     splash = None
@@ -14340,6 +14616,10 @@ def main():
         main_window.show()
         splash.close()
     
+    # Auth gate (first run)
+    if not ensure_auth():
+        return
+
     # NOW check if required dependencies exist
     required_files = [
         ("libs", os.path.isdir),

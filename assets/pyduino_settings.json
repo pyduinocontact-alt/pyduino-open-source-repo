@@ -49,5 +49,8 @@
     "image_understand_system_prompt": "",
     "image_understand_max_tokens": 0,
     "image_understand_default_ocr": true,
-    "image_understand_ocr_lang": "eng"
+    "image_understand_ocr_lang": "eng",
+    "auth_completed": false,
+    "auth_email": "",
+    "auth_consent": false
 }
