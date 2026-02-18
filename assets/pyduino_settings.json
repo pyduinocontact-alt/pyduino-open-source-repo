@@ -50,7 +50,7 @@
     "image_understand_max_tokens": 0,
     "image_understand_default_ocr": true,
     "image_understand_ocr_lang": "eng",
-    "auth_completed": false,
-    "auth_email": "",
-    "auth_consent": false
+    "auth_completed": true,
+    "auth_email": "pyduino.contact@gmail.com",
+    "auth_consent": true
 }

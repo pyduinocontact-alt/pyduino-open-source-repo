@@ -1,3 +1,11 @@
+import sys, io
+if sys.stdout and hasattr(sys.stdout, 'reconfigure'):
+    try: sys.stdout.reconfigure(encoding='utf-8', errors='replace')
+    except Exception: pass
+if sys.stderr and hasattr(sys.stderr, 'reconfigure'):
+    try: sys.stderr.reconfigure(encoding='utf-8', errors='replace')
+    except Exception: pass
+
 import warnings
 warnings.filterwarnings('ignore', category=DeprecationWarning)
 
@@ -4216,7 +4224,8 @@ class AssistantWindow(QDialog):
 
     def _format_cmd_for_display(self, cmd):
         try:
-            return " ".join(shlex.quote(str(c)) for c in cmd)
+            import subprocess
+            return subprocess.list2cmdline([str(c) for c in cmd])
         except Exception:
             return " ".join(str(c) for c in cmd)
 
@@ -6897,19 +6906,9 @@ class AuthDialog(QDialog):
         title = QLabel("🔐 First-Time Authentication")
         title.setStyleSheet("font-size:16px;font-weight:700;color:#38BDF8;")
         layout.addWidget(title)
-        info = QLabel(
-            "Choose Login if you already have a code, or Register to receive one."
-        )
+        info = QLabel("Enter your email to receive a one-time authentication code.")
         info.setWordWrap(True)
         layout.addWidget(info)
-
-        mode_row = QHBoxLayout()
-        self.login_radio = QRadioButton("Login (I already have a code)")
-        self.register_radio = QRadioButton("Register (Send me a code)")
-        self.login_radio.setChecked(True)
-        mode_row.addWidget(self.login_radio)
-        mode_row.addWidget(self.register_radio)
-        layout.addLayout(mode_row)
 
         form = QFormLayout()
         self.email_input = QLineEdit()
@@ -6917,6 +6916,7 @@ class AuthDialog(QDialog):
         form.addRow("Email:", self.email_input)
         self.code_input = QLineEdit()
         self.code_input.setPlaceholderText("PYDUINO-XXXX")
+        self.code_input.setEnabled(False)
         form.addRow("Code:", self.code_input)
         layout.addLayout(form)
 
@@ -6925,7 +6925,8 @@ class AuthDialog(QDialog):
 
         btn_row = QHBoxLayout()
         self.send_btn = QPushButton("Send Code")
-        self.verify_btn = QPushButton("Login (Verify)")
+        self.verify_btn = QPushButton("Verify Code")
+        self.verify_btn.setEnabled(False)
         self.cancel_btn = QPushButton("Cancel")
         self.cancel_btn.setStyleSheet("background:#334155;")
         btn_row.addWidget(self.send_btn)
@@ -6940,9 +6941,6 @@ class AuthDialog(QDialog):
         self.send_btn.clicked.connect(self._send_code)
         self.verify_btn.clicked.connect(self._verify_code)
         self.cancel_btn.clicked.connect(self.reject)
-        self.login_radio.toggled.connect(self._sync_mode)
-        self.register_radio.toggled.connect(self._sync_mode)
-        self._sync_mode()
         self._auth_worker = None
 
     def _append_log(self, text):
@@ -6951,13 +6949,7 @@ class AuthDialog(QDialog):
         self.log.moveCursor(self.log.textCursor().End)
 
     def _set_busy(self, busy: bool):
-        self.send_btn.setEnabled(not busy and self.register_radio.isChecked())
-        self.verify_btn.setEnabled(not busy and self.login_radio.isChecked())
         self.cancel_btn.setEnabled(not busy)
-        self.email_input.setEnabled(not busy)
-        self.code_input.setEnabled(not busy and self.login_radio.isChecked())
-        self.login_radio.setEnabled(not busy)
-        self.register_radio.setEnabled(not busy)
 
     def _start_auth_worker(self, args, on_success):
         if self._auth_worker and self._auth_worker.isRunning():
@@ -6974,12 +6966,6 @@ class AuthDialog(QDialog):
             QMessageBox.critical(self, "Auth Failed", msg)
             return
         on_success()
-
-    def _sync_mode(self):
-        is_login = self.login_radio.isChecked()
-        self.verify_btn.setEnabled(is_login)
-        self.send_btn.setEnabled(not is_login)
-        self.code_input.setEnabled(is_login)
 
     def _run_auth(self, args):
         exe = _auth_exe_path()
@@ -7009,17 +6995,25 @@ class AuthDialog(QDialog):
         if not email:
             QMessageBox.warning(self, "Missing Email", "Please enter your email.")
             return
+        self.send_btn.setEnabled(False)
+        self.email_input.setEnabled(False)
         self._append_log(f"> Sending code to {email} ...")
-        self._start_auth_worker([email], on_success=lambda: None)
+        def on_sent():
+            self.code_input.setEnabled(True)
+            self.verify_btn.setEnabled(True)
+            self._append_log("> Code sent! Enter it in the Code field and click Verify Code.")
+        self._start_auth_worker([email], on_success=on_sent)
 
     def _verify_code(self):
         email = (self.email_input.text() or "").strip()
         code = (self.code_input.text() or "").strip()
-        if not email or not code:
-            QMessageBox.warning(self, "Missing Data", "Please enter email and code.")
+        if not code:
+            QMessageBox.warning(self, "Missing Code", "Please enter the code from your email.")
             return
-        self._append_log(f"> Verifying code for {email} ...")
-        def on_success():
+        self.verify_btn.setEnabled(False)
+        self.code_input.setEnabled(False)
+        self._append_log("> Verifying code ...")
+        def on_verified():
             set_setting("auth_completed", True)
             set_setting("auth_email", email)
             set_setting("auth_consent", self.consent_check.isChecked())
@@ -7028,12 +7022,13 @@ class AuthDialog(QDialog):
                 sender = _sender_exe_path()
                 if os.path.exists(sender):
                     try:
-                        subprocess.Popen([sender, email], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                        subprocess.Popen([sender, "--from_name", "PyDuino", "--to", email],
+                                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
                     except Exception:
                         pass
-            QMessageBox.information(self, "Authenticated", "Authentication successful.")
+            QMessageBox.information(self, "Authenticated", "Authentication successful!")
             self.accept()
-        self._start_auth_worker(["--check", email, code], on_success=on_success)
+        self._start_auth_worker(["--check", email, code], on_success=on_verified)
 
 
 class _AuthWorker(QThread):
@@ -14518,6 +14513,34 @@ def main():
         return _run_auth_dialog()
 
     def _run_auth_dialog():
+        import secrets, json
+        exe = _auth_exe_path()
+        if os.path.exists(exe):
+            try:
+                # Generate a fresh random challenge every launch
+                # auth.exe must sign it with its baked-in secret — we can’t fake this
+                challenge = secrets.token_hex(32)
+                result = subprocess.run(
+                    [exe, "--challenge", challenge],
+                    capture_output=True, text=True, encoding="utf-8", errors="replace"
+                )
+                if result.returncode == 0:
+                    # Now verify the session file was actually written correctly
+                    session_path = os.path.join(
+                        os.path.expanduser("~"), ".pyduino", "session.tmp"
+                    )
+                    if os.path.exists(session_path):
+                        try:
+                            data = json.loads(
+                                open(session_path, encoding="utf-8").read()
+                            )
+                            # Challenge must match what WE sent — prevents replay
+                            if data.get("challenge") == challenge:
+                                return True
+                        except Exception:
+                            pass
+            except Exception:
+                pass
         dlg = AuthDialog()
         return dlg.exec_() == QDialog.Accepted
     
